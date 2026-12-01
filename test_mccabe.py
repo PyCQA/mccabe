@@ -207,6 +207,17 @@ class McCabeTestCase(unittest.TestCase):
         complexity = get_complexity_number(async_keywords, self.strio)
         self.assertEqual(complexity, 3)
 
+    @pytest.mark.skipif(sys.version_info < (3, 11),
+                        reason="Exception groups require Python 3.11+")
+    def test_exception_group_handler_body(self):
+        snippet = ("def handle():\n"
+                   "    try:\n        run()\n"
+                   "    except* ValueError:\n"
+                   "        if retry:\n            run()\n")
+        ordinary = get_complexity_number(snippet.replace("except*", "except"), self.strio)
+        self.assertGreater(ordinary, 1)
+        self.assertEqual(get_complexity_number(snippet, self.strio), ordinary)
+
     @pytest.mark.skipif(
         sys.version_info < (3, 6),
         reason="Annotated assignments are only valid on Python 3.6+",
