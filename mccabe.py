@@ -216,6 +216,7 @@ class PathGraphingAstVisitor(ASTVisitor):
         self._subgraph(node, name, extra_blocks=node.handlers)
 
     visitTry = visitTryExcept
+    visitTryStar = visitTryExcept
 
     def visitWith(self, node):
         name = "With %d" % node.lineno
