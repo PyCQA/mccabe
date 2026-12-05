@@ -50,6 +50,13 @@ higher than the provided value::
 This feature is quite useful for detecting over-complex code.  According to McCabe,
 anything that goes beyond 10 is too complex.
 
+List, set, and dictionary comprehensions and generator expressions contribute one
+to the enclosing graph's complexity for each ``for`` or ``async for`` clause and
+each ``if`` filter. For example, ``[x for x in items if x]`` contributes two,
+just like an explicit loop with an ``if`` statement. Standalone module-level
+comprehensions do not create a graph, and lambda bodies are not included in the
+enclosing function's complexity.
+
 Flake8 has many features that mccabe does not provide. Flake8 allows users to
 ignore violations reported by plugins with ``# noqa``. Read more about this in
 `their documentation
@@ -74,6 +81,11 @@ Links
 
 Changes
 -------
+
+Unreleased
+``````````
+
+* Count comprehension generators and filters in the enclosing path graph.
 
 0.7.0 - 2022-01-23
 ``````````````````
