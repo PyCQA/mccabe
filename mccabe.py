@@ -159,6 +159,48 @@ class PathGraphingAstVisitor(ASTVisitor):
             lineno = node.lineno
         name = "Stmt %d" % lineno
         self.appendPathNode(name)
+        self._visit_expressions(node)
+
+    def _visit_expressions(self, node):
+        # Visit expression fields without descending into statement bodies or
+        # unevaluated local variable annotations.
+        for field, value in ast.iter_fields(node):
+            if field == 'annotation':
+                continue
+            if isinstance(value, ast.expr):
+                self.dispatch(value)
+            elif isinstance(value, list):
+                self.dispatch_list([item for item in value
+                                    if isinstance(item, ast.expr)])
+
+    def visitLambda(self, node):
+        # A lambda body belongs to a separate function.
+        pass
+
+    def visitListComp(self, node):
+        if self.graph is None:
+            return
+        branches = []
+        for generator in node.generators:
+            self.dispatch(generator.iter)
+            branches.append(self.appendPathNode("Loop %d" % node.lineno))
+            for condition in generator.ifs:
+                self.dispatch(condition)
+                branches.append(self.appendPathNode("If %d" % condition.lineno))
+        if isinstance(node, ast.DictComp):
+            self.dispatch(node.key)
+            self.dispatch(node.value)
+        else:
+            self.dispatch(node.elt)
+        self.appendPathNode("Comprehension %d" % node.lineno)
+        # Each generator and filter has a path which skips the inner work.
+        for branch in reversed(branches):
+            bottom = PathNode("", look='point')
+            self.graph.connect(self.tail, bottom)
+            self.graph.connect(branch, bottom)
+            self.tail = bottom
+
+    visitSetComp = visitDictComp = visitGeneratorExp = visitListComp
 
     def default(self, node, *args):
         if isinstance(node, ast.stmt):
@@ -182,10 +224,15 @@ class PathGraphingAstVisitor(ASTVisitor):
             # global loop
             self.graph = PathGraph(name, name, node.lineno, node.col_offset)
             pathnode = PathNode(name)
+            self.tail = pathnode
+            self._visit_expressions(node)
+            if self.tail is not pathnode:
+                pathnode = self.appendPathNode(name)
             self._subgraph_parse(node, pathnode, extra_blocks)
             self.graphs["%s%s" % (self.classname, name)] = self.graph
             self.reset()
         else:
+            self._visit_expressions(node)
             pathnode = self.appendPathNode(name)
             self._subgraph_parse(node, pathnode, extra_blocks)
 
@@ -220,6 +267,8 @@ class PathGraphingAstVisitor(ASTVisitor):
     def visitWith(self, node):
         name = "With %d" % node.lineno
         self.appendPathNode(name)
+        for item in node.items:
+            self.dispatch(item.context_expr)
         self.dispatch_list(node.body)
 
     visitAsyncWith = visitWith

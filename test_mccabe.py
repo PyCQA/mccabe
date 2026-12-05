@@ -1,3 +1,4 @@
+import ast
 import unittest
 import sys
 
@@ -235,8 +236,95 @@ class RegressionTests(unittest.TestCase):
         mccabe.McCabeChecker.parse_options(options)
         self.assertEqual(16, mccabe.McCabeChecker.max_complexity)
 
-    def test_get_module_complexity(self):
-        self.assertEqual(0, mccabe.get_module_complexity("mccabe.py"))
+
+def test_get_module_complexity(tmp_path, capsys):
+    path = tmp_path / 'example.py'
+    path.write_text(sequential)
+    assert mccabe.get_module_complexity(str(path)) == 0
+    assert capsys.readouterr().out == ''
+    assert mccabe.get_module_complexity(str(path), 0) == 1
+    assert capsys.readouterr().out == (
+        "%s:1:1: C901 'f' is too complex (1)\n" % path
+    )
+
+
+@pytest.mark.parametrize('expression, complexity', [
+    ('[x for x in items]', 2),
+    ('{x for x in items}', 2),
+    ('{x: x for x in items}', 2),
+    ('(x for x in items)', 2),
+    ('[x for x in items if x > 0]', 3),
+    ('[x for x in items if x > 0 if x < 10]', 4),
+    ('[(x, y) for x in items for y in items if x != y]', 4),
+    ('[[y for y in x] for x in items]', 3),
+    ('[x for x in [y for y in items]]', 3),
+    ('[x for x in items if any(y for y in x)]', 4),
+    ('{tuple(y for y in x): [z for z in x] for x in items}', 4),
+    ('(lambda: [x for x in items if x])', 1),
+    ('[lambda: [y for y in items] for x in items]', 2),
+])
+def test_comprehension_complexity(expression, complexity):
+    visitor = mccabe.PathGraphingAstVisitor()
+    visitor.preorder(ast.parse('def f(items):\n    return ' + expression), visitor)
+    graph, = visitor.graphs.values()
+    assert graph.complexity() == complexity
+
+
+@pytest.mark.parametrize('statement, complexity', [
+    ('values = [x for x in items if x]', 3),
+    ('consume([x for x in items if x])', 3),
+    ('values: list = [x for x in items if x]', 3),
+    ('values: [x for x in items if x] = None', 1),
+    ('if [x for x in items if x]:\n        pass', 4),
+    ('while [x for x in items if x]:\n        pass', 4),
+    ('for x in [y for y in items if y]:\n        pass', 4),
+    ('with context([x for x in items if x]):\n        pass', 3),
+    ('return [x async for x in items if x]', 3),
+    ('async for x in (y async for y in items if y):\n        pass', 4),
+    ('async with context([x async for x in items if x]):\n        pass', 3),
+])
+def test_comprehensions_in_statements(statement, complexity):
+    visitor = mccabe.PathGraphingAstVisitor()
+    visitor.preorder(ast.parse('async def f(items):\n    ' + statement), visitor)
+    graph, = visitor.graphs.values()
+    assert graph.complexity() == complexity
+
+
+def test_filtered_comprehension_matches_explicit_loop():
+    source = (
+        'def comprehension(items):\n'
+        '    return [x for x in items if x]\n'
+        'def explicit(items):\n'
+        '    result = []\n'
+        '    for x in items:\n'
+        '        if x:\n'
+        '            result.append(x)\n'
+        '    return result\n'
+    )
+    visitor = mccabe.PathGraphingAstVisitor()
+    visitor.preorder(ast.parse(source), visitor)
+    assert [graph.complexity() for graph in visitor.graphs.values()] == [3, 3]
+
+
+def test_comprehension_threshold(capsys):
+    source = 'def f(items):\n    return [x for x in items if x]'
+    assert get_code_complexity(source, 3) == 0
+    assert capsys.readouterr().out == ''
+    assert get_code_complexity(source, 2) == 1
+    assert capsys.readouterr().out == "stdin:1:1: C901 'f' is too complex (3)\n"
+
+
+def test_module_comprehension_does_not_create_graph():
+    visitor = mccabe.PathGraphingAstVisitor()
+    visitor.preorder(ast.parse('values = [x for x in items if x]'), visitor)
+    assert visitor.graphs == {}
+
+
+def test_comprehension_in_global_loop():
+    visitor = mccabe.PathGraphingAstVisitor()
+    visitor.preorder(ast.parse('for x in [y for y in items if y]:\n    pass'), visitor)
+    graph, = visitor.graphs.values()
+    assert graph.complexity() == 4
 
 
 # This test uses the Hypothesis and Hypothesmith libraries to generate random
