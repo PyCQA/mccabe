@@ -86,7 +86,7 @@ class PathGraph(object):
         """ Return the McCabe complexity for the graph.
             E-V+2
         """
-        num_edges = sum([len(n) for n in self.nodes.values()])
+        num_edges = sum(map(len, self.nodes.values()))
         num_nodes = len(self.nodes)
         return num_edges - num_nodes + 2
 
@@ -265,8 +265,9 @@ class McCabeChecker(object):
         visitor = PathGraphingAstVisitor()
         visitor.preorder(self.tree, visitor)
         for graph in visitor.graphs.values():
-            if graph.complexity() > self.max_complexity:
-                text = self._error_tmpl % (graph.entity, graph.complexity())
+            complexity = graph.complexity()
+            if complexity > self.max_complexity:
+                text = self._error_tmpl % (graph.entity, complexity)
                 yield graph.lineno, graph.column, text, type(self)
 
 

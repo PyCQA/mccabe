@@ -1,3 +1,4 @@
+import ast
 import unittest
 import sys
 
@@ -214,6 +215,24 @@ class McCabeTestCase(unittest.TestCase):
     def test_annotated_assignment(self):
         complexity = get_complexity_number(annotated_assign, self.strio)
         self.assertEqual(complexity, 1)
+
+
+def test_checker_scores_each_graph_once(monkeypatch):
+    scored = []
+    complexity = mccabe.PathGraph.complexity
+
+    def count_scores(graph):
+        scored.append(graph.entity)
+        return complexity(graph)
+
+    monkeypatch.setattr(mccabe.PathGraph, 'complexity', count_scores)
+    tree = ast.parse("def f(): pass\ndef g(x):\n    if x: return x\n")
+    checker = mccabe.McCabeChecker(tree, 'test.py')
+    checker.max_complexity = 1
+    assert list(checker.run()) == [
+        (2, 0, "C901 'g' is too complex (2)", mccabe.McCabeChecker),
+    ]
+    assert sorted(scored) == ['f', 'g']
 
 
 class RegressionTests(unittest.TestCase):
