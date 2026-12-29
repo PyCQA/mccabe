@@ -98,6 +98,23 @@ else:
     print(4)
 """
 
+try_except = """\
+try:
+    print(1)
+except TypeA:
+    print(2)
+"""
+
+try_finally = """\
+try:
+    print(1)
+finally:
+    if x:
+        print(2)
+    if y:
+        print(3)
+"""
+
 async_keywords = """\
 async def foobar(a, b, c):
     await whatever(a, b, c)
@@ -198,7 +215,16 @@ class McCabeTestCase(unittest.TestCase):
         self.assertEqual(complexity, 1)
 
     def test_try_else(self):
-        self.assert_complexity(try_else, 4)
+        # The else clause runs after the try body, not instead of it,
+        # so only the two except clauses add paths.
+        self.assert_complexity(try_else, 3)
+
+    def test_try_except(self):
+        self.assert_complexity(try_except, 2)
+
+    def test_try_finally(self):
+        # The finally clause always runs; branches inside it count.
+        self.assert_complexity(try_finally, 3)
 
     @pytest.mark.skipif(sys.version_info < (3, 5),
                         reason="Async keywords are only valid on Python 3.5+")
