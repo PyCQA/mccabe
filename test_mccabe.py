@@ -1,4 +1,5 @@
 import unittest
+from unittest.mock import patch
 import sys
 
 try:
@@ -153,6 +154,15 @@ class McCabeTestCase(unittest.TestCase):
         printed_message = self.strio.getvalue()
         self.assertEqual(printed_message,
                          "stdin:1:1: C901 'f' is too complex (1)\n")
+
+    def test_main_default_and_explicit_arguments(self):
+        with patch.object(sys, 'argv', ['mccabe', 'example.py']), \
+                patch.object(mccabe, '_read', return_value=sequential) as read:
+            mccabe.main()
+            read.assert_called_once_with('example.py')
+            mccabe.main(['-m', '2', 'other.py'])
+            read.assert_called_with('other.py')
+        self.assertEqual(self.strio.getvalue(), "1:0: 'f' 1\n")
 
     def test_sequential_snippet(self):
         complexity = get_complexity_number(sequential, self.strio)

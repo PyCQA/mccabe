@@ -313,8 +313,6 @@ def _read(filename):
 
 
 def main(argv=None):
-    if argv is None:
-        argv = sys.argv[1:]
     opar = optparse.OptionParser()
     opar.add_option("-d", "--dot", dest="dot",
                     help="output a graphviz dot file", action="store_true")
