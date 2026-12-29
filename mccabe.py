@@ -213,9 +213,50 @@ class PathGraphingAstVisitor(ASTVisitor):
 
     def visitTryExcept(self, node):
         name = "TryExcept %d" % node.lineno
-        self._subgraph(node, name, extra_blocks=node.handlers)
+        if self.graph is None:
+            # global try statement
+            self.graph = PathGraph(name, name, node.lineno, node.col_offset)
+            pathnode = PathNode(name)
+            self._try_parse(node, pathnode)
+            self.graphs["%s%s" % (self.classname, name)] = self.graph
+            self.reset()
+        else:
+            pathnode = self.appendPathNode(name)
+            self._try_parse(node, pathnode)
 
     visitTry = visitTryExcept
+
+    def _try_parse(self, node, pathnode):
+        """parse a ``try`` statement
+
+        The ``else`` clause runs after the body completes, not instead
+        of it, so it does not add a path of its own. Each ``except``
+        handler is an alternative path. The ``finally`` clause always
+        runs, so branches inside it are counted like any other code.
+        """
+        loose_ends = []
+
+        # Body, followed by the else clause if there is one.
+        self.tail = pathnode
+        self.dispatch_list(node.body)
+        if node.orelse:
+            self.dispatch_list(node.orelse)
+        loose_ends.append(self.tail)
+
+        # Each handler is an alternative to the body.
+        for handler in node.handlers:
+            self.tail = pathnode
+            self.dispatch_list(handler.body)
+            loose_ends.append(self.tail)
+
+        if pathnode:
+            bottom = PathNode("", look='point')
+            for le in loose_ends:
+                self.graph.connect(le, bottom)
+            self.tail = bottom
+
+        if node.finalbody:
+            self.dispatch_list(node.finalbody)
 
     def visitWith(self, node):
         name = "With %d" % node.lineno
