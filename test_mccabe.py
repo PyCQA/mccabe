@@ -116,6 +116,26 @@ def f():
     x: Any = None
 """
 
+match_statement = """\
+match x:
+    case 1:
+        if x:
+            pass
+    case _:
+        pass
+"""
+
+
+match_cases = """\
+match x:
+    case 1:
+        pass
+    case 2:
+        pass
+    case _:
+        pass
+"""
+
 
 def get_complexity_number(snippet, strio, max=0):
     """Get the complexity number from the printed string."""
@@ -214,6 +234,19 @@ class McCabeTestCase(unittest.TestCase):
     def test_annotated_assignment(self):
         complexity = get_complexity_number(annotated_assign, self.strio)
         self.assertEqual(complexity, 1)
+
+    @pytest.mark.skipif(sys.version_info < (3, 10),
+                        reason="Match statements are only valid on Python 3.10+")
+    def test_match_statement_snippet(self):
+        # Control flow inside a case must not be invisible: the match
+        # itself and the nested if each add a path.
+        self.assert_complexity(match_statement, 4)
+
+    @pytest.mark.skipif(sys.version_info < (3, 10),
+                        reason="Match statements are only valid on Python 3.10+")
+    def test_match_cases_snippet(self):
+        # Each case is a separate branch.
+        self.assert_complexity(match_cases, 4)
 
 
 class RegressionTests(unittest.TestCase):
