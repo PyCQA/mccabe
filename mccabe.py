@@ -192,18 +192,24 @@ class PathGraphingAstVisitor(ASTVisitor):
     def _subgraph_parse(self, node, pathnode, extra_blocks):
         """parse the body and any `else` block of `if` and `for` statements"""
         loose_ends = []
-        self.tail = pathnode
-        self.dispatch_list(node.body)
-        loose_ends.append(self.tail)
+        body = getattr(node, "body", None)
+        if body is not None:
+            self.tail = pathnode
+            self.dispatch_list(body)
+            loose_ends.append(self.tail)
+        else:
+            # A match statement has no body of its own; control may also
+            # fall through without matching any case.
+            loose_ends.append(pathnode)
         for extra in extra_blocks:
             self.tail = pathnode
             self.dispatch_list(extra.body)
             loose_ends.append(self.tail)
-        if node.orelse:
+        if getattr(node, "orelse", None):
             self.tail = pathnode
             self.dispatch_list(node.orelse)
             loose_ends.append(self.tail)
-        else:
+        elif body is not None:
             loose_ends.append(pathnode)
         if pathnode:
             bottom = PathNode("", look='point')
@@ -216,6 +222,10 @@ class PathGraphingAstVisitor(ASTVisitor):
         self._subgraph(node, name, extra_blocks=node.handlers)
 
     visitTry = visitTryExcept
+
+    def visitMatch(self, node):
+        name = "Match %d" % node.lineno
+        self._subgraph(node, name, extra_blocks=node.cases)
 
     def visitWith(self, node):
         name = "With %d" % node.lineno
